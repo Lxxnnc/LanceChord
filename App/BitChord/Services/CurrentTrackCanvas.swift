@@ -185,11 +185,23 @@ final class CurrentTrackCanvas {
         let canvas = await lookup.lookUpCanvas(for: song, spotifyFirst: spotifyFirst)
         guard stillWanted(tag) else { return }
         guard let canvas else { diagnostic.decision = "no clip for this track"; return }
-        let (main, mainNote) = await localClip(canvas, song: song, for: tag)
+        var (main, mainNote) = await localClip(canvas, song: song, for: tag)
         guard stillWanted(tag) else { return }
-        // The builder puts each clip under the key its own shape selects; a shape it can't
-        // place (a 9:16 Spotify Canvas) stays out there. The main clip goes out at once, not
-        // behind the tall one's download.
+        // The builder puts each clip under the key its own shape selects; a shape it can't place
+        // stays out there — which is exactly what a 9:16 Spotify Canvas clip did before this: it
+        // fits neither the square key nor the 3:4 tall key, so it was silently dropped and the
+        // lock screen fell back to the plain static cover. When there's no proper tall rendition
+        // (`canvas.tallUrl`) to use instead, crop the 9:16 clip itself down to 3:4 so it has
+        // somewhere to land.
+        var croppedForTall: NowPlayingAnimatedArtwork?
+        if let clip = main, canvas.tallUrl == nil, clip.pixels.height > 0,
+           clip.pixels.width / clip.pixels.height < 0.68 {
+            if let cropped = await Self.croppedForTallKey(clip, cache: cache) {
+                croppedForTall = cropped
+                main = nil // the original 9:16 file still fits neither key; only the crop does
+                mainNote += " (9:16, cropped to 3:4 for the lock screen)"
+            }
+        }
         var published = main != nil
         if let main { publish([main]) }
         // Ready before the player is next opened, so the sheet rises with the clip's own frame.
@@ -208,9 +220,32 @@ final class CurrentTrackCanvas {
                 publish([main, tall].compactMap { $0 })
                 published = true
             }
+        } else if let cropped = croppedForTall {
+            tallNote = "cropped from the 9:16 clip"
+            publish([main, cropped].compactMap { $0 })
+            published = true
         }
         diagnostic.decision = "clip \(mainNote) · 3x4: \(tallNote)"
             + (published ? " · handed to the engine" : ": skipped")
+    }
+
+    /// Center-crops a 9:16 clip down to the 3:4 the system's tall key accepts, caching the result
+    /// under its own entry (tagged off the original clip's file, so it shares eviction with the
+    /// rest of the cache) — the export runs once per clip, not once per publish.
+    private static func croppedForTallKey(
+        _ clip: NowPlayingAnimatedArtwork, cache: CanvasClipCache
+    ) async -> NowPlayingAnimatedArtwork? {
+        guard let tag = URL(string: clip.fileURL.absoluteString + "#3x4crop.mp4") else { return nil }
+        if let cached = cache.localFile(for: tag), let size = await assetSize(of: cached), size.width > 0 {
+            return NowPlayingAnimatedArtwork(fileURL: cached, pixels: size,
+                                              artworkID: clip.artworkID + "-crop34", itemID: clip.itemID)
+        }
+        let destination = cache.derivedFileURL(for: tag)
+        guard let size = await CanvasClipCropper.centerCropped(
+            from: clip.fileURL, to: destination, targetAspect: 0.75
+        ) else { return nil }
+        return NowPlayingAnimatedArtwork(fileURL: destination, pixels: size,
+                                          artworkID: clip.artworkID + "-crop34", itemID: clip.itemID)
     }
 
     /// One clip as a local file with its real pixel size, or nil and the step that failed.

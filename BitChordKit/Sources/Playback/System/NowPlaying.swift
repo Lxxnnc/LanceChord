@@ -259,6 +259,37 @@ enum NowPlayingInfoBuilder {
     #endif
 }
 
+/// A generated cover for a track with no real artwork at all (an untagged local file, a stream
+/// whose thumbnail never resolved) — a full square tile on the lock screen rather than the
+/// system's blank music-note placeholder. Deterministic per track (hashed off its id), so the
+/// same song always draws the same gradient; no network or disk, so it's instant and needs no
+/// cache of its own.
+enum NowPlayingPlaceholderArtwork {
+    static func artwork(seed: String, side: CGFloat = 600) -> MPMediaItemArtwork {
+        let bounds = CGSize(width: side, height: side)
+        let hue = Double(SHA256.hash(data: Data(seed.utf8)).first ?? 0) / 255.0
+        #if canImport(UIKit)
+        let top = UIColor(hue: hue, saturation: 0.55, brightness: 0.55, alpha: 1)
+        let bottom = UIColor(hue: hue, saturation: 0.65, brightness: 0.22, alpha: 1)
+        let image = UIGraphicsImageRenderer(size: bounds).image { context in
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                       colors: [top.cgColor, bottom.cgColor] as CFArray,
+                                       locations: [0, 1])!
+            context.cgContext.drawLinearGradient(gradient, start: .zero,
+                                                  end: CGPoint(x: 0, y: bounds.height), options: [])
+        }
+        #else
+        let top = NSColor(hue: hue, saturation: 0.55, brightness: 0.55, alpha: 1)
+        let bottom = NSColor(hue: hue, saturation: 0.65, brightness: 0.22, alpha: 1)
+        let image = NSImage(size: bounds, flipped: false) { rect in
+            NSGradient(starting: top, ending: bottom)?.draw(in: rect, angle: 90)
+            return true
+        }
+        #endif
+        return MPMediaItemArtwork(boundsSize: bounds) { _ in image }
+    }
+}
+
 /// Fetches lock-screen artwork. One request at a time: a newer item cancels the older fetch, so a
 /// skipped-through queue can't land its covers out of order.
 @MainActor

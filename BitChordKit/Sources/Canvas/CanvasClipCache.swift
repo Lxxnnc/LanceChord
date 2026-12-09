@@ -127,6 +127,14 @@ public final class CanvasClipCache: Sendable {
         return nil
     }
 
+    /// Where a clip derived from `remoteURL` (tagged so it never collides with the original)
+    /// would live on disk, whether or not it exists yet — for a caller that writes the cache
+    /// itself (an exported crop) instead of downloading through ``store(_:for:)``. The derived
+    /// file shares this cache's eviction and `localFile(for:)` lookup like anything else here.
+    public func derivedFileURL(for remoteURL: URL) -> URL {
+        fileURL(for: remoteURL)
+    }
+
     /// Drops every cached clip.
     public func clear() {
         lock.withLock {

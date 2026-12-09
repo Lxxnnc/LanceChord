@@ -17,6 +17,11 @@ extension AudioPlayerEngine {
         }
         artwork.load(item.artworkURL) { [weak self] _ in self?.publishNowPlaying() }
         let art = artwork.loadedURL == item.artworkURL ? artwork.artwork : nil
+        // No real cover at all (no URL, or the fetch settled as a failure) is still a full tile
+        // on the lock screen — a generated one — rather than the system's blank music-note.
+        let hasNoRealCover = item.artworkURL == nil || artwork.failedURL == item.artworkURL
+        let placeholder = (art == nil && hasNoRealCover)
+            ? NowPlayingPlaceholderArtwork.artwork(seed: item.id) : nil
         let info = NowPlayingInfoBuilder.info(.init(
             item: item,
             position: position,
@@ -24,14 +29,14 @@ extension AudioPlayerEngine {
             isPlaying: isPlaying,
             rate: rate,
             subtitleOverride: nowPlayingSubtitle,
-            artwork: art,
+            artwork: art ?? placeholder,
             // The system re-reads the preview only behind a changed artworkID, and the id
             // already counted the cover it was resolved with — so the first offer to the system
             // must not go out while the still cover is still loading: that would lock a nil
             // preview behind an id that never changes. The load's own re-publish below lands it
             // the moment the still is there. A track with no cover, or whose cover failed to load,
             // has no still left to wait for.
-            animatedArtworks: (art != nil || item.artworkURL == nil || artwork.failedURL == item.artworkURL)
+            animatedArtworks: (art != nil || hasNoRealCover)
                 ? storedAnimatedArtworks.filter { $0.itemID == nil || $0.itemID == item.id } : []
         ))
         publisher.publish(info)
