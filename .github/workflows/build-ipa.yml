@@ -30,6 +30,14 @@ jobs:
           xcodebuild -version
           sysctl -n hw.ncpu
 
+      # actions/checkout leaves a token-scoped auth header for github.com that only covers this
+      # repo. xcodebuild then reuses it when anonymously cloning public SPM dependencies (like
+      # onnxruntime-swift-package-manager) hosted elsewhere on github.com, gets a 401, and can't
+      # fall back to a credential prompt (disabled in CI) — "terminal prompts disabled". Dropping
+      # the header lets those clones go through anonymously, same as a local checkout would.
+      - name: Let package resolution clone public repos anonymously
+        run: git config --global --unset-all http.https://github.com/.extraheader || true
+
       - name: Build the IPA
         env:
           JOBS: 3
