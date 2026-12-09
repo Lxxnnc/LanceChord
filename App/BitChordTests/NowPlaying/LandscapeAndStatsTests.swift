@@ -203,7 +203,14 @@ final class LandscapeArtworkFitTests: XCTestCase {
                               "the artwork \(artwork) leaves the window: \(label)")
                 XCTAssertTrue(leftColumn.insetBy(dx: -2, dy: -2).contains(artwork),
                               "the artwork \(artwork) leaves its column \(leftColumn): \(label)")
-                XCTAssertEqual(artwork.width, artwork.height, accuracy: 3, "the artwork \(artwork) is not square: \(label)")
+                // A deliberate departure from Android: the sleeve there is a square card, but here
+                // it is the full-bleed banner, cropped to cover and blended into the actions row
+                // under it (``LandscapePlayer/artworkOverlay(_:)``). So it fills the column's width
+                // and the lion's share of the window's height, rather than sitting square inside it.
+                XCTAssertEqual(artwork.width, leftColumn.width, accuracy: 3,
+                               "the artwork \(artwork) does not fill its column's width \(leftColumn): \(label)")
+                XCTAssertGreaterThan(artwork.height, size.height * 0.5,
+                                     "the artwork \(artwork) does not fill most of the window's height: \(label)")
 
                 // The right column (title, artist, scrubber, transport) starts at the window's middle.
                 XCTAssertLessThanOrEqual(artwork.maxX, size.width / 2 + 2, "the artwork \(artwork) runs into the right column: \(label)")

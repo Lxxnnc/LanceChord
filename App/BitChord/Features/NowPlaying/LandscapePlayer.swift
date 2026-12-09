@@ -5,11 +5,12 @@ import SwiftUI
 /// The player in a landscape window — a phone on its side, or a tablet (ports
 /// ui/player/LandscapePlayer.kt).
 ///
-/// Two columns of equal width. The left one is the same in every state: the sleeve, and under it
-/// the lyrics / output / queue row — the controls for which of three things the right column
-/// shows. The right one is that thing: the credits and transport, the lyrics, or the queue, turned
-/// like a page. Nothing is drawn twice and nothing moves between columns. The whole screen stands
-/// on one blurred copy of the cover: there is no artwork edge here for a mesh to continue from.
+/// Two columns of equal width. The left one is the same in every state: the artwork, filling the
+/// column edge to edge and blending into the row under it, then the lyrics / output / queue row —
+/// the controls for which of three things the right column shows. The right one is that thing: the
+/// credits and transport, the lyrics, or the queue, turned like a page. Nothing is drawn twice and
+/// nothing moves between columns. The whole screen stands on one blurred copy of the cover: the
+/// artwork's own blended foot is the only other edge here.
 struct LandscapePlayer: View {
     let song: Song
     let model: NowPlayingModel
@@ -36,15 +37,18 @@ struct LandscapePlayer: View {
                 .dockFade()
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
+                    // Unpadded: the artwork runs to both edges of the column, the way the banner
+                    // already does above the portrait deck. Only the row under it keeps the gutter.
                     GeometryReader { geo in
-                        let side = min(geo.size.width, geo.size.height)
-                        sleeve(side: side)
+                        sleeve()
                             .frame(width: geo.size.width, height: geo.size.height)
                     }
-                    Spacer().frame(height: compact ? 10 : 22)
-                    PlayerActions(song: song, model: model)
+                    VStack(spacing: 0) {
+                        Spacer().frame(height: compact ? 10 : 22)
+                        PlayerActions(song: song, model: model)
+                    }
+                    .padding(.horizontal, gutter)
                 }
-                .padding(.horizontal, gutter)
                 .frame(maxWidth: .infinity)
 
                 ZStack {
@@ -119,14 +123,13 @@ struct LandscapePlayer: View {
         }
     }
 
-    /// The sleeve's place: this column's square, the same in every state. The artwork itself is
-    /// drawn by ``artworkOverlay``: the still cover with the clip over it, which keeps playing
-    /// whichever pane is up. With a panel up, tapping it is the way back. Sideways drags skip,
-    /// here only: the right column is full of horizontal sliders.
-    private func sleeve(side: CGFloat) -> some View {
+    /// The sleeve's place: the whole of this column above the actions row, the same in every
+    /// state. The artwork itself is drawn by ``artworkOverlay``: the still cover with the clip
+    /// over it, which keeps playing whichever pane is up. With a panel up, tapping it is the way
+    /// back. Sideways drags skip, here only: the right column is full of horizontal sliders.
+    private func sleeve() -> some View {
         let panelOpen = model.panes.panelOpen
         return Color.clear
-            .frame(width: side, height: side)
             .artworkSlot(.landscape)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -160,6 +163,12 @@ struct LandscapePlayer: View {
 
     /// The sleeve, once, above the player and outside its fade, and the stats on its foot. Paused,
     /// scrubbing and playing are its three settled poses.
+    ///
+    /// Drawn as the full-bleed banner (``PlayerHeroBanner``), not the square card: the slot is the
+    /// whole column, so a square sleeve centred in it would letterbox. The banner fills it, crops
+    /// to cover like the card does, and blends into the actions row under it the same way it
+    /// blends into the portrait deck — `dissolves: true` is what buys that gradient foot, on both
+    /// the still cover and the clip.
     private func artworkOverlay(_ slots: [ArtworkSlot]) -> some View {
         GeometryReader { proxy in
             if let slot = slots.last(where: { $0.surface == .landscape }) {
@@ -170,14 +179,14 @@ struct LandscapePlayer: View {
                     offset: CGSize(width: PlayerSkipSwipe.artworkOffset(translation: model.swipeTranslation), height: 0)
                 )
                 ZStack {
-                    PlayerSleeve(
+                    PlayerHeroBanner(
                         image: image,
                         canvas: model.canvas.canvas,
                         isPlaying: player.isPlaying,
                         pausedForTransition: router.nowPlaying.isMoving,
                         onCanvasRendered: { model.canvas.rendered = $0 }
                     )
-                    .docked(open: rect, shape: ArtworkShape(corner: 10, castsShadow: image != nil), pose: pose)
+                    .docked(open: rect, shape: ArtworkShape(corner: 0, castsShadow: false, dissolves: true), pose: pose)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: player.playWhenReady)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: model.scrub.scrubbing)
                     if settings.showNerdStats && !model.panes.panelOpen {
