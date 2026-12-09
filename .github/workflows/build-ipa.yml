@@ -1,0 +1,52 @@
+# Builds an unsigned Release IPA (scripts/make-ipa.sh) and attaches it to the run, for testers to
+# download and sideload (AltStore, SideStore, Sideloadly, …) without a Mac of their own.
+#
+# Manual only: run it from the Actions tab, on whichever branch you want an IPA from.
+name: Build IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+
+jobs:
+  build:
+    name: Build IPA
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Show tools
+        run: |
+          xcodebuild -version
+          sysctl -n hw.ncpu
+
+      # actions/checkout leaves a token-scoped auth header for github.com that only covers this
+      # repo. xcodebuild then reuses it when anonymously cloning public SPM dependencies (like
+      # onnxruntime-swift-package-manager) hosted elsewhere on github.com, gets a 401, and can't
+      # fall back to a credential prompt (disabled in CI) — "terminal prompts disabled". Dropping
+      # the header lets those clones go through anonymously, same as a local checkout would.
+      - name: Let package resolution clone public repos anonymously
+        run: git config --global --unset-all http.https://github.com/.extraheader || true
+
+      - name: Build the IPA
+        env:
+          JOBS: 3
+        run: scripts/make-ipa.sh
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BitChord-ipa
+          path: build/*.ipa
+          if-no-files-found: error
+          retention-days: 14
