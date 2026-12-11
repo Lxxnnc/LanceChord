@@ -69,6 +69,13 @@ public struct NowPlayingAnimatedArtwork: Equatable, Sendable {
         self.artworkID = artworkID
         self.itemID = itemID
     }
+
+    /// Whether the lock screen has a place for this clip at all: its shape is the square or the
+    /// 3:4 one. A 9:16 Spotify Canvas has neither, so publishing it shows nothing — a track whose
+    /// only clip is one is, on the lock screen, a track with no animated cover.
+    public var fitsALockScreenKey: Bool {
+        NowPlayingInfoBuilder.clipShape(of: pixels) != nil
+    }
 }
 
 /// Builds the Now Playing dictionary. Pure, so its contents can be tested.
