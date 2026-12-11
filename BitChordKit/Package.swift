@@ -27,10 +27,14 @@ import PackageDescription
 
 let core: Target.Dependency = "BitChordCore"
 
-// ONNX Runtime runs Automix's two models (Beat This! beats, open-unmix vocals).
-// A static xcframework with iOS, iOS Simulator and macOS slices, so the package
-// tests still run on the Mac host.
-let onnxRuntime: Target.Dependency = .product(name: "onnxruntime", package: "onnxruntime-swift-package-manager")
+// ONNX Runtime would run Automix's two models (Beat This! beats, open-unmix vocals), as a static
+// xcframework from microsoft/onnxruntime-swift-package-manager, pinned to 1.24.2 (revision
+// b7fb7f7dea8a2469e6335d95a61b8f36d0dc83b2). That repository has been unreachable on GitHub since
+// about 17 Nov 2026 (404), so it is left out for now. Automix is written for a build without it:
+// AutomixModelSession compiles to "no model" without OnnxRuntimeBindings, and the beat and
+// vocal steps keep the DSP estimate they already had. To bring it back, restore the three lines
+// marked ONNX below and Package.resolved's pin, pointing at a copy of that revision.
+// let onnxRuntime: Target.Dependency = .product(name: "onnxruntime", package: "onnxruntime-swift-package-manager")
 
 let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("BitChordCore", []),
@@ -41,7 +45,7 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("AudioCache", [core, "StreamResolution"]),
     ("PlaybackPolicy", [core]),
     ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy"]),
-    ("Automix", [core, "AudioDSP", "AutomixAnalyzer", onnxRuntime]),
+    ("Automix", [core, "AudioDSP", "AutomixAnalyzer"]), // ONNX: , onnxRuntime
     ("Lyrics", [core]),
     ("Downloads", [core]),
     ("Sources", [core]),
@@ -84,7 +88,7 @@ let package = Package(
     // every other module stays dependency-free.
     dependencies: [
         .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),
-        .package(url: "https://github.com/microsoft/onnxruntime-swift-package-manager", exact: "1.24.2"),
+        // ONNX: .package(url: "https://github.com/microsoft/onnxruntime-swift-package-manager", exact: "1.24.2"),
     ],
     targets: modules.map { module in
         .target(name: module.name, dependencies: module.dependencies, resources: moduleResources[module.name])
