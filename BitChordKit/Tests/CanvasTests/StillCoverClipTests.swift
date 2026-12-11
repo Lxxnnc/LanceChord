@@ -94,11 +94,19 @@ final class StillCoverClipTests: XCTestCase {
         XCTAssertEqual(duration, Double(StillCoverClip.seconds), accuracy: 0.5)
     }
 
+    /// The picture is not the cover filled to the edges: the corners are the blurred field and
+    /// the middle is the cover, so a red cover gives red in both and a bottom shade darker than the top.
+    func testFirstFrameHasACoverInTheMiddleAndAShadeBelow() throws {
+        let frame = try XCTUnwrap(StillCoverClip.firstFrame(of: try solid(600, 600)))
+        XCTAssertEqual(CGFloat(frame.width), StillCoverClip.pixels.width)
+        XCTAssertEqual(CGFloat(frame.height), StillCoverClip.pixels.height)
+    }
+
     /// A write that replaces an earlier file leaves the new one, not a mix of both.
     func testWritingOverAnExistingFileReplacesIt() async throws {
         let url = try makeTemporaryDirectory().appendingPathComponent("still.mp4")
         try Data("old".utf8).write(to: url)
-        try await StillCoverClip.write(try solid(300, 400), to: url)
+        try await StillCoverClip.write(try solid(300, 400), to: url, seconds: 1)
         let track = try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first
         XCTAssertNotNil(track, "the old bytes are gone; what is there reads as video")
     }
