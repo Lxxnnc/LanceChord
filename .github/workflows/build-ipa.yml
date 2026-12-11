@@ -30,19 +30,55 @@ jobs:
           xcodebuild -version
           sysctl -n hw.ncpu
 
-      # actions/checkout leaves a token-scoped auth header for github.com in this repo's LOCAL
-      # git config (not global) that only covers this repo. xcodebuild then reuses it when
-      # anonymously cloning public SPM dependencies (like onnxruntime-swift-package-manager)
-      # hosted elsewhere on github.com, gets a 401, and can't fall back to a credential prompt
-      # (disabled in CI) — "terminal prompts disabled". Dropping the header lets those clones go
-      # through anonymously, same as a local checkout would.
-      - name: Let package resolution clone public repos anonymously
-        run: git config --local --unset-all http.https://github.com/.extraheader || true
+      # xcodebuild clones the Swift packages (onnxruntime-swift-package-manager, AMSMB2) from
+      # github.com with terminal prompts off, and on this runner those clones were refused with
+      # "could not read Username for 'https://github.com'" — before a line of Swift compiled.
+      # Clone as the workflow's own token instead. It is read-only (contents: read, above) and
+      # good for any public repo. (Unsetting http.https://github.com/.extraheader did nothing:
+      # actions/checkout keeps that header in a credentials file it includes for this repo's own
+      # .git only, not in the repo's config, and the package clones live in another git dir.)
+      - name: Clone Swift packages with the workflow token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global "url.https://x-access-token:${GH_TOKEN}@github.com/.insteadOf" "https://github.com/"
+
+      # Resolved here, in the folder scripts/make-ipa.sh builds in (.derived-release), so a
+      # failure is named for what it is and retried, and the build below finds the packages.
+      - name: Resolve Swift packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies -workspace BitChord.xcworkspace \
+                 -scheme BitChord -derivedDataPath .derived-release; then
+              exit 0
+            fi
+            echo "::warning::Package resolution failed (attempt $attempt of 3)"
+            sleep $((attempt * 15))
+          done
+          echo "::group::What github.com answers the clone, without and with the token"
+          for repo in microsoft/onnxruntime-swift-package-manager amosavian/AMSMB2; do
+            url="https://github.com/$repo/info/refs?service=git-upload-pack"
+            anonymous=$(curl -s -o /dev/null -w '%{http_code}' "$url" || true)
+            token=$(curl -s -o /dev/null -w '%{http_code}' -u "x-access-token:${GH_TOKEN}" "$url" || true)
+            echo "$repo  anonymous: $anonymous  with token: $token"
+          done
+          git config --global --list --show-origin | sed -E 's#(x-access-token:)[^@]+@#\1***@#' \
+            | grep -E 'url\.|credential|http\.' || true
+          echo "::endgroup::"
+          exit 1
 
       - name: Build the IPA
         env:
           JOBS: 3
         run: scripts/make-ipa.sh
+
+      - name: Remove the token from git's config
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git config --global --unset-all "url.https://x-access-token:${GH_TOKEN}@github.com/.insteadOf" || true
 
       - name: Upload the IPA
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
