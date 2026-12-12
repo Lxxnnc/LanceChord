@@ -273,9 +273,9 @@ struct LandscapePlayer: View {
         GeometryReader { proxy in
             if let slot = slots.last(where: { $0.surface == .landscape }) {
                 let slotRect = proxy[slot.bounds]
-                // An animated cover runs to the screen's top and left and fades out to the right
-                // into the blurred backdrop, with no hard edge; a still cover keeps its column.
-                let animated = model.canvas.canvas != nil
+                // The cover, animated or still, runs to the screen's top and left and fades out to the
+                // right into the blurred backdrop, so it has no hard edge.
+                let animated = true
                 let rect = animated ? CGRect(x: 0, y: 0, width: slotRect.maxX, height: slotRect.maxY) : slotRect
                 let fadeFrom = max(0, min(1, rect.maxX * 0.72 / max(proxy.size.width, 1)))
                 let fadeTo = max(fadeFrom + 0.001, min(1, rect.maxX / max(proxy.size.width, 1)))
