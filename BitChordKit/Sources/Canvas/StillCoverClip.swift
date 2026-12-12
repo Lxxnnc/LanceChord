@@ -11,7 +11,7 @@ import ImageIO
 /// behind the controls. A track with no Canvas has no video, so the iPhone's lock screen falls
 /// back to the small square cover. This writes a 3:4 clip (the shape of
 /// `MPNowPlayingInfoProperty3x4AnimatedArtwork`): the cover filled to the whole
-/// frame, breathing slowly in and out so the clip is a video and not a picture, and looping without a seam.
+/// frame, held still: every frame is the same picture.
 ///
 /// A square cover filled to 3:4 loses its sides, and a phone's taller lock screen crops a little
 /// more: that is what fills the whole screen. A shade over the bottom keeps the controls legible.
@@ -23,7 +23,7 @@ import ImageIO
 public enum StillCoverClip {
     /// Bumped whenever the picture a cover becomes changes, so a clip made the old way is not
     /// served again from the cache.
-    static let version = 4
+    static let version = 5
 
     /// The clip's size: exactly 3:4, which the system's tall key wants (it may turn down a clip
     /// that diverges), and a multiple of 16 on both sides, which the encoder likes.
@@ -98,21 +98,13 @@ public enum StillCoverClip {
         return Parts(cover: cover, shade: shade)
     }
 
-    /// How far the picture breathes in and out over a loop, as a share of its size.
-    private static let zoom: CGFloat = 0.06
-
-    /// A frame `phase` of the way through the loop, 0 to 1, into `context`: the cover filled to the
-    /// whole frame, slowly drifting in and back out, with a shade over the bottom.
-    private static func drawFrame(into context: CGContext, parts: Parts, size: CGSize, phase: Double) {
+    /// A frame of the clip into `context`: the cover filled to the whole frame, with a shade over
+    /// the bottom. Still: every frame of the loop is this one.
+    private static func drawFrame(into context: CGContext, parts: Parts, size: CGSize) {
         context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
         context.fill(CGRect(origin: .zero, size: size))
         context.interpolationQuality = .high
-        let base = fillRect(for: CGSize(width: parts.cover.width, height: parts.cover.height), in: size)
-        let scale = 1 + zoom * CGFloat(0.5 - 0.5 * cos(2 * Double.pi * phase))
-        let rect = CGRect(x: size.width / 2 - base.width * scale / 2,
-                          y: size.height / 2 - base.height * scale / 2,
-                          width: base.width * scale, height: base.height * scale)
-        context.draw(parts.cover, in: rect)
+        context.draw(parts.cover, in: fillRect(for: CGSize(width: parts.cover.width, height: parts.cover.height), in: size))
         context.drawLinearGradient(
             parts.shade, start: CGPoint(x: 0, y: size.height * (1 - shadeFrom)), end: .zero,
             options: .drawsAfterEndLocation)
@@ -123,7 +115,7 @@ public enum StillCoverClip {
         guard let parts = try? parts(for: cover, size: pixels),
               let context = newContext(width: Int(pixels.width), height: Int(pixels.height))
         else { return nil }
-        drawFrame(into: context, parts: parts, size: pixels, phase: 0)
+        drawFrame(into: context, parts: parts, size: pixels)
         return context.makeImage()
     }
 
@@ -163,24 +155,24 @@ public enum StillCoverClip {
             }
             writer.startSession(atSourceTime: .zero)
             let frames = seconds * framesPerSecond
+            // Still: the one picture is drawn once and every frame of the loop is that buffer.
+            let buffer = try pixelBuffer(from: adaptor, width: width, height: height)
+            CVPixelBufferLockBaseAddress(buffer, [])
+            guard let context = newContext(
+                width: width, height: height, data: CVPixelBufferGetBaseAddress(buffer),
+                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer))
+            else {
+                CVPixelBufferUnlockBaseAddress(buffer, [])
+                throw WriteError.noFrame
+            }
+            drawFrame(into: context, parts: parts, size: pixels)
+            CVPixelBufferUnlockBaseAddress(buffer, [])
             for index in 0..<frames {
                 // Offline writing is ready at once; this only waits out a busy encoder.
                 while !input.isReadyForMoreMediaData {
                     try await Task.sleep(nanoseconds: 2_000_000)
                 }
                 try Task.checkCancellation()
-                if index % 12 == 0 { await Task.yield() }
-                let buffer = try pixelBuffer(from: adaptor, width: width, height: height)
-                CVPixelBufferLockBaseAddress(buffer, [])
-                guard let context = newContext(
-                    width: width, height: height, data: CVPixelBufferGetBaseAddress(buffer),
-                    bytesPerRow: CVPixelBufferGetBytesPerRow(buffer))
-                else {
-                    CVPixelBufferUnlockBaseAddress(buffer, [])
-                    throw WriteError.noFrame
-                }
-                drawFrame(into: context, parts: parts, size: pixels, phase: Double(index) / Double(frames))
-                CVPixelBufferUnlockBaseAddress(buffer, [])
                 let time = CMTime(value: CMTimeValue(index), timescale: CMTimeScale(framesPerSecond))
                 guard adaptor.append(buffer, withPresentationTime: time) else {
                     throw WriteError.writer(writer.error?.localizedDescription ?? "could not append a frame")

@@ -155,24 +155,13 @@ struct LandscapePlayer: View {
                     withAnimation(.easeInOut(duration: 0.22)) { model.panes.showMain() }
                 }
             }
-            .onLongPressGesture(minimumDuration: 0.5) {
+            .onLongPressGesture(minimumDuration: 0.7) {
                 guard framingID != nil, !panelOpen, !adjusting else { return }
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 withAnimation(.easeOut(duration: 0.2)) { adjusting = true }
             }
             .gesture(skipSwipe, including: adjusting ? .none : .all)
             .gesture(adjustDrag(in: size).simultaneously(with: adjustZoom), including: adjusting ? .all : .none)
-            .overlay {
-                if adjusting {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(.white.opacity(0.85), lineWidth: 2)
-                        .padding(2)
-                        .allowsHitTesting(false)
-                }
-            }
-            .overlay(alignment: .top) {
-                if adjusting { adjustBar }
-            }
             .accessibilityIdentifier("nowPlaying.landscapeArtwork")
     }
 
@@ -283,7 +272,13 @@ struct LandscapePlayer: View {
     private func artworkOverlay(_ slots: [ArtworkSlot]) -> some View {
         GeometryReader { proxy in
             if let slot = slots.last(where: { $0.surface == .landscape }) {
-                let rect = proxy[slot.bounds]
+                let slotRect = proxy[slot.bounds]
+                // An animated cover runs to the screen's top and left and fades out to the right
+                // into the blurred backdrop, with no hard edge; a still cover keeps its column.
+                let animated = model.canvas.canvas != nil
+                let rect = animated ? CGRect(x: 0, y: 0, width: slotRect.maxX, height: slotRect.maxY) : slotRect
+                let fadeFrom = max(0, min(1, rect.maxX * 0.72 / max(proxy.size.width, 1)))
+                let fadeTo = max(fadeFrom + 0.001, min(1, rect.maxX / max(proxy.size.width, 1)))
                 let image = model.artwork.image ?? PlayerArtworkLoader.standIn(for: song)
                 let pose = ArtworkPose(
                     scale: PlayerArtworkPose.landscapeScale(isPlaying: player.playWhenReady, scrubbing: model.scrub.scrubbing),
@@ -301,6 +296,22 @@ struct LandscapePlayer: View {
                     .docked(open: rect, shape: ArtworkShape(corner: 0, castsShadow: false, dissolves: true), pose: pose)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: player.playWhenReady)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: model.scrub.scrubbing)
+                    .mask {
+                        if animated {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black, location: fadeFrom),
+                                    .init(color: .clear, location: fadeTo),
+                                    .init(color: .clear, location: 1),
+                                ],
+                                startPoint: .leading, endPoint: .trailing
+                            )
+                        } else {
+                            Color.black
+                        }
+                    }
+                    .allowsHitTesting(false)
                     if settings.showNerdStats && !model.panes.panelOpen {
                         PlayerNerdStatsOverlay(
                             statsLine: PlayerNerdStatsText.line(PlayerQuality.snapshot(player: player)),
@@ -312,12 +323,24 @@ struct LandscapePlayer: View {
                         .offset(pose.offset)
                         .position(x: rect.midX, y: rect.midY)
                         .dockStats()
+                        .allowsHitTesting(false)
+                    }
+                    // Over the banner, which would hide them from the sleeve; the bar's Reset takes
+                    // touches and the rest of the overlay does not.
+                    if adjusting && !model.panes.panelOpen {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(.white.opacity(0.85), lineWidth: 2)
+                            .frame(width: max(rect.width - 8, 0), height: max(rect.height - 8, 0))
+                            .position(x: rect.midX, y: rect.midY)
+                            .allowsHitTesting(false)
+                        adjustBar
+                            .frame(width: rect.width)
+                            .position(x: rect.midX, y: rect.minY + 44)
                     }
                 }
             }
         }
         .ignoresSafeArea()
-        .allowsHitTesting(false)
     }
 
     /// Where the session came from, the credits, the scrubber, the transport and the volume — the
