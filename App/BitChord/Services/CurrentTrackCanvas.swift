@@ -53,6 +53,8 @@ final class CurrentTrackCanvas {
     /// second, answering whether the file is there. Injectable so tests need neither the network
     /// nor a video encoder.
     private let renderStill: @Sendable (URL, URL) async -> Bool
+    /// Cuts a 9:16 clip (the first file) to 3:4 into the second; false on any failure.
+    private let cropTall: @Sendable (URL, URL) async -> Bool
 
     /// What the resolution belongs to: the track and the policy inputs. A change drops the clip
     /// at once, before the new lookup even starts.
@@ -93,6 +95,7 @@ final class CurrentTrackCanvas {
         videoSize: @escaping @Sendable (URL) async -> CGSize? = CurrentTrackCanvas.assetSize,
         tallSkip: @escaping @MainActor () -> String? = CurrentTrackCanvas.systemTallSkip,
         renderStill: (@Sendable (URL, URL) async -> Bool)? = nil,
+        cropTall: (@Sendable (URL, URL) async -> Bool)? = nil,
         publish: @escaping @MainActor ([NowPlayingAnimatedArtwork]) -> Void
     ) {
         self.lookup = lookup
@@ -101,6 +104,7 @@ final class CurrentTrackCanvas {
         self.videoSize = videoSize
         self.tallSkip = tallSkip
         self.renderStill = renderStill ?? CurrentTrackCanvas.downloadAndRenderStill(session: session)
+        self.cropTall = cropTall ?? CurrentTrackCanvas.cutTall
         self.publish = publish
     }
 
@@ -248,6 +252,14 @@ final class CurrentTrackCanvas {
                 published = true
                 placed = placed || tall.fitsALockScreenKey
             }
+        } else if let main, !main.fitsALockScreenKey, let cut = await croppedTall(of: main, for: tag) {
+            // A Canvas is 9:16, which the lock screen has no key for: its middle, cut to 3:4, is
+            // what it takes.
+            guard stillWanted(tag) else { return false }
+            publish([main, cut])
+            published = true
+            placed = true
+            tallNote = "\(Int(cut.pixels.width))x\(Int(cut.pixels.height)) cut from the clip"
         }
         diagnostic.decision = "clip \(mainNote) · 3x4: \(tallNote)"
             + (published ? " · handed to the engine" : ": skipped")
@@ -287,6 +299,36 @@ final class CurrentTrackCanvas {
             itemID: tag.itemID)
         publish([clip])
         note("\(Int(size.width))x\(Int(size.height)) handed to the engine")
+    }
+
+    /// `clip` cut to 3:4 as a local file in the cache, made once, or nil when it can't be.
+    private func croppedTall(of clip: NowPlayingAnimatedArtwork, for tag: Key) async -> NowPlayingAnimatedArtwork? {
+        let key = CanvasTallCrop.cacheKey(for: clip.fileURL)
+        var file = cache.localFile(for: key)
+        if file == nil {
+            let scratch = FileManager.default.temporaryDirectory
+                .appendingPathComponent("tall-crop-\(UUID().uuidString).mp4")
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            let made = await cropTall(clip.fileURL, scratch)
+            guard stillWanted(tag) else { return nil }
+            if made, let data = try? Data(contentsOf: scratch) { file = cache.store(data, for: key) }
+        }
+        guard let file, let size = await videoSize(file), size.width > 0, size.height > 0 else { return nil }
+        let cut = NowPlayingAnimatedArtwork(
+            fileURL: file,
+            pixels: size,
+            artworkID: "tall/\(file.deletingPathExtension().lastPathComponent)",
+            itemID: tag.itemID)
+        return cut.fitsALockScreenKey ? cut : nil
+    }
+
+    nonisolated static func cutTall(_ clip: URL, _ destination: URL) async -> Bool {
+        do {
+            try await CanvasTallCrop.write(from: clip, to: destination)
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Fetches the cover and writes it as a clip: false on any failure, so the track keeps the
