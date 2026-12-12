@@ -52,11 +52,14 @@ struct LandscapePlayer: View {
                         sleeve(in: geo.size)
                             .frame(width: geo.size.width, height: geo.size.height)
                     }
+                    // Down at the screen's foot, into the margin the row would otherwise leave, so the
+                    // cover above it gets that height.
                     VStack(spacing: 0) {
-                        Spacer().frame(height: compact ? 10 : 22)
+                        Spacer().frame(height: compact ? 2 : 6)
                         PlayerActions(song: song, model: model)
                     }
                     .padding(.horizontal, gutter)
+                    .padding(.bottom, compact ? -6 : -16)
                 }
                 .frame(maxWidth: .infinity)
 
