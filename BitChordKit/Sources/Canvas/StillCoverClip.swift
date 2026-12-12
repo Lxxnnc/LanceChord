@@ -23,16 +23,16 @@ import ImageIO
 public enum StillCoverClip {
     /// Bumped whenever the picture a cover becomes changes, so a clip made the old way is not
     /// served again from the cache.
-    static let version = 3
+    static let version = 4
 
     /// The clip's size: exactly 3:4, which the system's tall key wants (it may turn down a clip
     /// that diverges), and a multiple of 16 on both sides, which the encoder likes.
     public static let pixels = CGSize(width: 864, height: 1152)
 
-    /// An eight second loop: long enough that the sway reads as slow, short enough to write in a
+    /// A four second loop at 20 frames a second: 80 frames, a third of the first version's 192, so it is ready in a
     /// few seconds.
-    public static let seconds = 8
-    public static let framesPerSecond = 24
+    public static let seconds = 4
+    public static let framesPerSecond = 20
 
     public enum WriteError: Error, Equatable {
         case noFrame
