@@ -152,6 +152,8 @@ struct PlayerSleeve: View {
     var pausedForTransition = false
     var onCanvasRendered: (Bool) -> Void = { _ in }
     var onCanvasFrame: ((ArtworkPixels) -> Void)?
+    /// Where the picture sits in the banner, for the landscape player's adjustment.
+    var framing = ArtworkFraming.identity
 
     var body: some View {
         // Overlays of a flexible base, so a filled picture can't size the sleeve: `scaledToFill`
@@ -207,6 +209,7 @@ struct PlayerHeroBanner: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
+                        .framed(framing)
                         .transition(.opacity)
                 }
             }
@@ -219,10 +222,22 @@ struct PlayerHeroBanner: View {
                         onRenderedChange: onCanvasRendered,
                         onFrame: onCanvasFrame
                     )
+                    .framed(framing)
                     .dockClipFade()
                 }
             }
             .animation(.easeOut(duration: 0.3), value: image == nil)
+    }
+}
+
+private extension View {
+    /// Zoomed about the banner's middle and moved by shares of its size.
+    func framed(_ framing: ArtworkFraming) -> some View {
+        GeometryReader { geo in
+            self.frame(width: geo.size.width, height: geo.size.height)
+                .scaleEffect(framing.zoom)
+                .offset(x: framing.x * geo.size.width, y: framing.y * geo.size.height)
+        }
     }
 }
 

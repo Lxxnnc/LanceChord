@@ -25,6 +25,15 @@ struct LandscapePlayer: View {
     /// drag and `onEnded` never runs.
     @GestureState private var dragging = false
     @GestureState private var swiping = false
+    /// The animated cover's own framing, set by a long press on it: drag to move, pinch to zoom,
+    /// a tap to finish. Kept per cover (``ArtworkFramingStore``).
+    @State private var framing = ArtworkFraming.identity
+    @State private var adjusting = false
+    @State private var dragBase: ArtworkFraming?
+    @State private var zoomBase: ArtworkFraming?
+    private let framings = ArtworkFramingStore()
+    /// The playing cover's address, nil for a still one, which keeps the full-screen look as it is.
+    private var framingID: String? { model.canvas.canvas?.url }
 
     /// The widest the two columns get between them; lyrics are read down, not across.
     static let maxWidth: CGFloat = 1100
@@ -40,7 +49,7 @@ struct LandscapePlayer: View {
                     // Unpadded: the artwork runs to both edges of the column, the way the banner
                     // already does above the portrait deck. Only the row under it keeps the gutter.
                     GeometryReader { geo in
-                        sleeve()
+                        sleeve(in: geo.size)
                             .frame(width: geo.size.width, height: geo.size.height)
                     }
                     VStack(spacing: 0) {
@@ -115,6 +124,13 @@ struct LandscapePlayer: View {
                     }
                 }
         )
+        .onChange(of: framingID, initial: true) { _, id in
+            adjusting = false
+            framing = id.map { framings.framing(for: $0) } ?? .identity
+        }
+        .onChange(of: model.panes.panelOpen) { _, open in
+            if open { finishAdjusting() }
+        }
         .onChange(of: dragging) { _, now in
             if !now { router.nowPlaying.abandonHold(settlingOpen: true) }
         }
@@ -127,38 +143,133 @@ struct LandscapePlayer: View {
     /// state. The artwork itself is drawn by ``artworkOverlay``: the still cover with the clip
     /// over it, which keeps playing whichever pane is up. With a panel up, tapping it is the way
     /// back. Sideways drags skip, here only: the right column is full of horizontal sliders.
-    private func sleeve() -> some View {
+    private func sleeve(in size: CGSize) -> some View {
         let panelOpen = model.panes.panelOpen
         return Color.clear
             .artworkSlot(.landscape)
             .contentShape(Rectangle())
             .onTapGesture {
-                if panelOpen { withAnimation(.easeInOut(duration: 0.22)) { model.panes.showMain() } }
+                if adjusting {
+                    finishAdjusting()
+                } else if panelOpen {
+                    withAnimation(.easeInOut(duration: 0.22)) { model.panes.showMain() }
+                }
             }
-            .gesture(
-                DragGesture(minimumDistance: 12, coordinateSpace: .global)
-                    .updating($swiping) { _, state, _ in state = true }
-                    .onChanged { value in
-                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                        model.swipeTranslation = value.translation.width
-                    }
-                    .onEnded { value in
-                        switch PlayerSkipSwipe.outcome(translation: model.swipeTranslation, controlsLocked: player.controlsLocked, rightToLeft: layoutDirection == .rightToLeft) {
-                        case .next:
-                            Haptics.shared.play(.skipNext)
-                            player.next()
-                        case .previous:
-                            Haptics.shared.play(.skipPrevious)
-                            player.previous()
-                        case .blocked:
-                            player.notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
-                        case .none:
-                            break
-                        }
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { model.swipeTranslation = 0 }
-                    }
-            )
+            .onLongPressGesture(minimumDuration: 0.5) {
+                guard framingID != nil, !panelOpen, !adjusting else { return }
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                withAnimation(.easeOut(duration: 0.2)) { adjusting = true }
+            }
+            .gesture(skipSwipe, including: adjusting ? .none : .all)
+            .gesture(adjustDrag(in: size).simultaneously(with: adjustZoom), including: adjusting ? .all : .none)
+            .overlay {
+                if adjusting {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(.white.opacity(0.85), lineWidth: 2)
+                        .padding(2)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay(alignment: .top) {
+                if adjusting { adjustBar }
+            }
             .accessibilityIdentifier("nowPlaying.landscapeArtwork")
+    }
+
+    /// Sideways drags skip, here only: the right column is full of horizontal sliders.
+    private var skipSwipe: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($swiping) { _, state, _ in state = true }
+            .onChanged { value in
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                model.swipeTranslation = value.translation.width
+            }
+            .onEnded { value in
+                switch PlayerSkipSwipe.outcome(translation: model.swipeTranslation, controlsLocked: player.controlsLocked, rightToLeft: layoutDirection == .rightToLeft) {
+                case .next:
+                    Haptics.shared.play(.skipNext)
+                    player.next()
+                case .previous:
+                    Haptics.shared.play(.skipPrevious)
+                    player.previous()
+                case .blocked:
+                    player.notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
+                case .none:
+                    break
+                }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { model.swipeTranslation = 0 }
+            }
+    }
+
+    private func adjustDrag(in size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { value in
+                guard size.width > 0, size.height > 0 else { return }
+                let base = dragBase ?? framing
+                dragBase = base
+                var next = framing
+                next.x = base.x + value.translation.width / size.width
+                next.y = base.y + value.translation.height / size.height
+                framing = next.clamped()
+            }
+            .onEnded { _ in
+                dragBase = nil
+                persistFraming()
+            }
+    }
+
+    private var adjustZoom: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let base = zoomBase ?? framing
+                zoomBase = base
+                var next = framing
+                next.zoom = base.zoom * value.magnification
+                framing = next.clamped()
+            }
+            .onEnded { _ in
+                zoomBase = nil
+                persistFraming()
+            }
+    }
+
+    /// The instructions and the way back to the cover's own framing, over the column's top.
+    private var adjustBar: some View {
+        HStack(spacing: 8) {
+            Text("Drag to move · Pinch to zoom · Tap to finish")
+                .font(.footnote.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.black.opacity(0.55), in: Capsule())
+            Button {
+                withAnimation(.easeOut(duration: 0.25)) { framing = .identity }
+                persistFraming()
+            } label: {
+                Text("Reset")
+                    .font(.footnote.weight(.medium))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.black.opacity(0.55), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("nowPlaying.landscapeArtworkReset")
+        }
+        .foregroundStyle(.white)
+        .padding(.top, 12)
+        .padding(.horizontal, 8)
+        .transition(.opacity)
+    }
+
+    private func persistFraming() {
+        if let id = framingID { framings.save(framing, for: id) }
+    }
+
+    private func finishAdjusting() {
+        guard adjusting else { return }
+        persistFraming()
+        withAnimation(.easeOut(duration: 0.2)) { adjusting = false }
     }
 
     /// The sleeve, once, above the player and outside its fade, and the stats on its foot. Paused,
@@ -184,7 +295,8 @@ struct LandscapePlayer: View {
                         canvas: model.canvas.canvas,
                         isPlaying: player.isPlaying,
                         pausedForTransition: router.nowPlaying.isMoving,
-                        onCanvasRendered: { model.canvas.rendered = $0 }
+                        onCanvasRendered: { model.canvas.rendered = $0 },
+                        framing: framing
                     )
                     .docked(open: rect, shape: ArtworkShape(corner: 0, castsShadow: false, dissolves: true), pose: pose)
                     .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: player.playWhenReady)
