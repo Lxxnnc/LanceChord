@@ -119,7 +119,7 @@ public enum StillCoverClip {
     private static let shadowBlur: CGFloat = 0.08
 
     /// On the CPU, for the reason in the type's note.
-    nonisolated(unsafe) private static let renderer = CIContext(options: [.useSoftwareRenderer: true])
+    private static let renderer = CIContext(options: [.useSoftwareRenderer: true])
 
     private static func newContext(
         width: Int, height: Int, data: UnsafeMutableRawPointer? = nil, bytesPerRow: Int = 0
@@ -253,7 +253,7 @@ public enum StillCoverClip {
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
-                AVAverageBitRateKey: 2_000_000,
+                AVVideoAverageBitRateKey: 2_000_000,
                 AVVideoMaxKeyFrameIntervalKey: framesPerSecond,
             ],
         ])
