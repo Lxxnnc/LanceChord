@@ -200,6 +200,8 @@ struct PlayerHeroBanner: View {
     var pausedForTransition = false
     var onCanvasRendered: (Bool) -> Void = { _ in }
     var onCanvasFrame: ((ArtworkPixels) -> Void)?
+    /// Where the picture sits in the banner, for the landscape player's adjustment.
+    var framing = ArtworkFraming.identity
 
     var body: some View {
         // Overlays of a flexible clear base, so the filled picture can't size the banner.
