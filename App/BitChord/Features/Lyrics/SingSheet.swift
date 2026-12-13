@@ -21,8 +21,15 @@ struct SingSheet: View {
                 if case .failed(let message) = sing.model {
                     Text(message).font(.footnote).foregroundStyle(.red)
                 }
-                Button("Download voice model (\(sing.megabytes(of: sing.kind)) MB)") { sing.download(sing.kind) }
-                    .buttonStyle(.borderedProminent)
+                Button { sing.download(sing.kind) } label: {
+                    Text("Download voice model · \(sing.megabytes(of: sing.kind)) MB")
+                        .font(.headline)
+                        .foregroundStyle(Color.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Color.white, in: Capsule())
+                }
+                .buttonStyle(.plain)
             case .downloading(let fraction):
                 ProgressView(value: fraction) { Text("Downloading…") }
             case .ready:
@@ -38,8 +45,10 @@ struct SingSheet: View {
                         .disabled(!sing.enabled)
                 }
                 status
-                Button("Remove voice model", role: .destructive) { sing.removeModel(sing.kind) }
-                    .font(.footnote)
+                Button(role: .destructive) { sing.removeModel(sing.kind) } label: {
+                    Text("Remove voice model").font(.footnote).foregroundStyle(Color.red)
+                }
+                .buttonStyle(.plain)
             }
             Spacer(minLength: 0)
         }
