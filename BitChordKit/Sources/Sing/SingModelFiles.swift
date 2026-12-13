@@ -12,7 +12,24 @@ public struct SingModelFiles: Sendable {
         public let sha256: String
     }
 
-    public static let folderName = "separator-light.mlmodelc"
+    /// The two models the repo carries: the light one (30 MB) and the full one (209 MB), which
+    /// separates more cleanly and takes longer to run.
+    public enum Kind: String, Sendable, CaseIterable {
+        case light, full
+
+        public var folderName: String { self == .light ? "separator-light.mlmodelc" : "separator-ane.mlmodelc" }
+        public var files: [File] { self == .light ? SingModelFiles.light : SingModelFiles.full }
+    }
+
+    public static let full: [File] = [
+        File(path: "metadata.json", size: 2333, sha256: "101714d1a37ad29c70bf1705ec25ec99584c3cbce27f2245858ace06dacbfb44"),
+        File(path: "coremldata.bin", size: 388, sha256: "bcfd38a8b121681dfb9fdfe6f9d88ffb29068e0dd6d24d4012f4c3a7bdcbc81b"),
+        File(path: "analytics/coremldata.bin", size: 243, sha256: "55f78aab64f5b1250ce4d6016dff23aee43fb97feb77bbceab4e36b3d9ccffb3"),
+        File(path: "model.mil", size: 1_346_642, sha256: "957024c1075fe331f7ca3410b8bf5e2f83a58c61763caf154729829ce0a92d08"),
+        File(path: "weights/weight.bin", size: 209_077_208, sha256: "bb4a0effafb5121b9aaa5ea96371fa14d0d8dc30a5ae44a93e0c15a2f4077635"),
+    ]
+
+    public static let folderName = Kind.light.folderName
     static let repository = URL(string: "https://huggingface.co/My-Name-Is-Jeff/vitrine-sing/resolve/main/")!
 
     public static let light: [File] = [
@@ -29,13 +46,15 @@ public struct SingModelFiles: Sendable {
     }
 
     public let folder: URL
+    private let folderName: String
     private let files: [File]
     private let session: URLSession
 
     /// `directory` holds the model's folder; the app passes its Application Support.
-    public init(directory: URL, files: [File] = SingModelFiles.light, session: URLSession = .shared) {
-        self.folder = directory.appendingPathComponent(Self.folderName, isDirectory: true)
-        self.files = files
+    public init(directory: URL, kind: Kind = .light, session: URLSession = .shared) {
+        self.folderName = kind.folderName
+        self.folder = directory.appendingPathComponent(kind.folderName, isDirectory: true)
+        self.files = kind.files
         self.session = session
     }
 
@@ -66,7 +85,7 @@ public struct SingModelFiles: Sendable {
                 continue
             }
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let url = Self.repository.appendingPathComponent("\(Self.folderName)/\(file.path)")
+            let url = Self.repository.appendingPathComponent("\(folderName)/\(file.path)")
             let (location, response) = try await session.download(from: url)
             defer { try? FileManager.default.removeItem(at: location) }
             guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {

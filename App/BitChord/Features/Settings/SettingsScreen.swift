@@ -305,6 +305,11 @@ struct SettingsScreen: View {
                         subtitle: names.isEmpty ? L10n.noLyricsSourcesEnabled : names.joined(separator: ", ")) {
                 router.present(.lyricsSources)
             }
+        case .sing:
+            SettingsRow(symbol: "mic", title: "Sing",
+                        subtitle: SingRuntime.shared.enabled ? "On" : "Karaoke: vocals and beat, with a download for the voice model") {
+                router.present(.sing)
+            }
         case .translationLanguage:
             SettingsRow(symbol: "character.bubble", title: L10n.translationLanguage,
                         subtitle: settings.translationLanguage.isEmpty

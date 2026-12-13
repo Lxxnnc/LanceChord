@@ -17,10 +17,17 @@ final class SingRuntime {
     }
 
     @ObservationIgnored let control: SingControl
-    @ObservationIgnored private let files: SingModelFiles
+    @ObservationIgnored private let directory: URL
     @ObservationIgnored private let defaults = UserDefaults.standard
 
-    private(set) var model: Model
+    /// Each model's state, by kind; `model` is the chosen one's.
+    private(set) var models: [SingModelFiles.Kind: Model] = [:]
+    var model: Model { models[kind] ?? .missing }
+
+    /// Which model Sing runs: the light one is quicker, the full one cleaner.
+    var kind: SingModelFiles.Kind {
+        didSet { defaults.set(kind.rawValue, forKey: "singModel") }
+    }
 
     var enabled: Bool {
         didSet {
@@ -40,45 +47,56 @@ final class SingRuntime {
     private init() {
         let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
             ?? FileManager.default.temporaryDirectory
-        let files = SingModelFiles(directory: base.appendingPathComponent("Sing", isDirectory: true))
-        self.files = files
-        control = SingControl(modelURL: { files.isInstalled ? files.folder : nil })
-        model = files.isInstalled ? .ready : .missing
+        let directory = base.appendingPathComponent("Sing", isDirectory: true)
+        self.directory = directory
         let saved = UserDefaults.standard
+        let chosen = SingModelFiles.Kind(rawValue: saved.string(forKey: "singModel") ?? "") ?? .light
+        kind = chosen
+        // The control asks for whichever model is chosen and on the phone; nil until one is.
+        control = SingControl(modelURL: {
+            let kind = SingModelFiles.Kind(rawValue: UserDefaults.standard.string(forKey: "singModel") ?? "") ?? .light
+            let files = SingModelFiles(directory: directory, kind: kind)
+            return files.isInstalled ? files.folder : nil
+        })
+        for kind in SingModelFiles.Kind.allCases {
+            models[kind] = SingModelFiles(directory: directory, kind: kind).isInstalled ? .ready : .missing
+        }
         enabled = saved.bool(forKey: "singEnabled")
         level = saved.object(forKey: "singLevel") as? Double ?? 0.5
         control.isEnabled = enabled
         control.level = level
     }
 
-    var megabytes: Int { Int((Double(files.totalBytes) / 1_000_000).rounded()) }
+    func megabytes(of kind: SingModelFiles.Kind) -> Int {
+        Int((Double(SingModelFiles(directory: directory, kind: kind).totalBytes) / 1_000_000).rounded())
+    }
 
     /// How far the lyrics are held back right now, in ms.
     var lyricsShiftMs: Int {
         enabled && control.isDelaying ? Int(SingControl.delaySeconds * 1_000) : 0
     }
 
-    func download() {
-        if case .downloading = model { return }
-        model = .downloading(0)
-        let files = files
+    func download(_ kind: SingModelFiles.Kind) {
+        if case .downloading = models[kind] { return }
+        models[kind] = .downloading(0)
+        let files = SingModelFiles(directory: directory, kind: kind)
         Task { [weak self] in
             do {
                 try await files.download { fraction in
                     Task { @MainActor in
-                        if case .downloading = self?.model { self?.model = .downloading(fraction) }
+                        if case .downloading = self?.models[kind] { self?.models[kind] = .downloading(fraction) }
                     }
                 }
-                self?.model = .ready
+                self?.models[kind] = .ready
             } catch {
-                self?.model = .failed(error.localizedDescription)
+                self?.models[kind] = .failed(error.localizedDescription)
             }
         }
     }
 
-    func removeModel() {
-        enabled = false
-        files.remove()
-        model = .missing
+    func removeModel(_ kind: SingModelFiles.Kind) {
+        if kind == self.kind { enabled = false }
+        SingModelFiles(directory: directory, kind: kind).remove()
+        models[kind] = .missing
     }
 }

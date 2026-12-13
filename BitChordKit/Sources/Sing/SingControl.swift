@@ -55,6 +55,7 @@ public final class SingControl: @unchecked Sendable {
     private let levelWord = SingWord(Int64(bitPattern: SingMix.balanced.bitPattern))
     private let stateWord = SingWord(Int64(SingState.idle.rawValue))
     private let millisecondsWord = SingWord(0)
+    private let activeWord = SingWord(0)
     private let modelLocation: @Sendable () -> URL?
 
     /// `modelURL` is asked when Sing needs the model: nil while it isn't downloaded.
@@ -85,8 +86,13 @@ public final class SingControl: @unchecked Sendable {
     }
 
     /// Whether the audio is being held back, so the lyrics should be too.
-    public var isDelaying: Bool {
-        isEnabled && !SingMix(level: level).isTransparent && state != .needsModel && state != .failed
+    public var isDelaying: Bool { isEnabled && activeWord.load() != 0 }
+
+    /// Set by the stream: the sound is being held back now, not still playing as it was while the
+    /// model loads.
+    var isActive: Bool {
+        get { activeWord.load() != 0 }
+        set { activeWord.store(newValue ? 1 : 0) }
     }
 
     var modelURL: URL? { modelLocation() }

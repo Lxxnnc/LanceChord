@@ -11,12 +11,17 @@ struct SingSheet: View {
             Text("Sing").font(.title2.bold())
             Text("Slide up for the vocals only, down for the beat only. The sound runs about 3 seconds behind while the voice is separated, and the lyrics follow it.")
                 .font(.subheadline).foregroundStyle(.secondary)
+            Picker("Voice model", selection: $sing.kind) {
+                Text("Light · \(sing.megabytes(of: .light)) MB").tag(SingModelFiles.Kind.light)
+                Text("Full · \(sing.megabytes(of: .full)) MB").tag(SingModelFiles.Kind.full)
+            }
+            .pickerStyle(.segmented)
             switch sing.model {
             case .missing, .failed:
                 if case .failed(let message) = sing.model {
                     Text(message).font(.footnote).foregroundStyle(.red)
                 }
-                Button("Download voice model (\(sing.megabytes) MB)") { sing.download() }
+                Button("Download voice model (\(sing.megabytes(of: sing.kind)) MB)") { sing.download(sing.kind) }
                     .buttonStyle(.borderedProminent)
             case .downloading(let fraction):
                 ProgressView(value: fraction) { Text("Downloading…") }
@@ -33,7 +38,7 @@ struct SingSheet: View {
                         .disabled(!sing.enabled)
                 }
                 status
-                Button("Remove voice model", role: .destructive) { sing.removeModel() }
+                Button("Remove voice model", role: .destructive) { sing.removeModel(sing.kind) }
                     .font(.footnote)
             }
             Spacer(minLength: 0)

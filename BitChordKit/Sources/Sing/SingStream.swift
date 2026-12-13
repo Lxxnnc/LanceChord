@@ -35,6 +35,11 @@ public final class SingStream: @unchecked Sendable {
     private var wasActive = false
     private var lastSource: Int64?
     private var lastFrames = 0
+    /// False while the model is still loading: the song plays on as it was until it is ready.
+    private var delayActive = false
+    /// Where in the stream the held-back sound begins: 0 from a start, the moment the model was
+    /// ready when it came up mid-song (what plays before that was already heard).
+    private var activationPosition = 0
 
     // Shared with the separation thread.
     private let rateWord = SingWord(0)
@@ -78,6 +83,9 @@ public final class SingStream: @unchecked Sendable {
     /// The stream restarted (a seek, a new item): what was held back no longer belongs to it.
     public func reset() {
         position = 0
+        delayActive = control.state == .running
+        activationPosition = 0
+        control.isActive = delayActive
         lastSource = nil
         epoch.add(1)
         inPosition.store(0)
@@ -98,6 +106,7 @@ public final class SingStream: @unchecked Sendable {
                 reset()
             }
             if control.state == .running || control.state == .starting { control.state = .idle }
+            control.isActive = false
             return
         }
         if !wasActive {
@@ -125,10 +134,17 @@ public final class SingStream: @unchecked Sendable {
         position = base + frames
         inPosition.store(Int64(position))
         let ready = Int(voiceReady.load())
+        if !delayActive {
+            guard ready > 0, control.state == .running else { return }
+            delayActive = true
+            activationPosition = base
+            control.isActive = true
+        }
+        let from = activationPosition
         let vocalsGain = mix.vocalsGain, beatGain = mix.beatGain
         for index in 0..<frames {
             let at = base + index - delay
-            if at < 0 {
+            if at < from {
                 left[index] = 0
                 right[index] = 0
                 continue
@@ -163,6 +179,7 @@ public final class SingStream: @unchecked Sendable {
 
     private func work(generation mine: Int64) {
         var separator: SingSeparator?
+        var loadedURL: URL?
         var localEpoch = Int64(-1), localLayout = Int64(-1)
         var nextStart = 0
         var first = true
@@ -182,14 +199,17 @@ public final class SingStream: @unchecked Sendable {
                 Thread.sleep(forTimeInterval: 0.1)
                 continue
             }
+            let wanted = control.modelURL
+            if separator != nil, wanted != loadedURL { separator = nil }
             if separator == nil {
-                guard let url = control.modelURL else {
+                guard let url = wanted else {
                     control.state = .needsModel
                     Thread.sleep(forTimeInterval: 0.5)
                     continue
                 }
                 do {
                     separator = try SingSeparator(modelURL: url)
+                    loadedURL = url
                     failures = 0
                 } catch {
                     failures += 1
