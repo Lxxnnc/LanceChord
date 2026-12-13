@@ -141,15 +141,11 @@ public final class SingStream: @unchecked Sendable {
             activationPosition = base
             control.isActive = true
         }
-        let from = activationPosition
         let vocalsGain = mix.vocalsGain, beatGain = mix.beatGain
         for index in 0..<frames {
             let at = base + index - delay
-            if at < from {
-                left[index] = 0
-                right[index] = 0
-                continue
-            }
+            // Before the song's own start the live sound stays, never silence.
+            if at < 0 { continue }
             let slot = at % capacity
             let songL = dryL[slot], songR = dryR[slot]
             if at < ready {
