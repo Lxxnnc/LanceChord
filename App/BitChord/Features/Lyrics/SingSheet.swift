@@ -58,11 +58,19 @@ struct SingSheet: View {
 
     @ViewBuilder private var status: some View {
         if sing.enabled {
-            switch sing.control.state {
-            case .starting: Text("Starting…").font(.footnote).foregroundStyle(.secondary)
-            case .failed: Text("The model could not be loaded.").font(.footnote).foregroundStyle(.red)
-            case .running: Text("Running · \(sing.control.lastWindowMilliseconds) ms per 2 s").font(.footnote).foregroundStyle(.secondary)
-            default: EmptyView()
+            // Read once a second: the audio side changes state on its own threads.
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                VStack(alignment: .leading, spacing: 4) {
+                    switch sing.control.state {
+                    case .needsModel: Text("The voice model is not on the phone.").foregroundStyle(.red)
+                    case .starting: Text("Starting…").foregroundStyle(.secondary)
+                    case .failed: Text("The model could not be loaded.").foregroundStyle(.red)
+                    case .running: Text("Running · \(sing.control.lastWindowMilliseconds) ms per 2 s").foregroundStyle(.secondary)
+                    case .idle: Text("Waiting for a song to play. Slide away from the middle.").foregroundStyle(.secondary)
+                    }
+                    Text(sing.control.report).font(.caption2.monospaced()).foregroundStyle(.tertiary)
+                }
+                .font(.footnote)
             }
         }
     }

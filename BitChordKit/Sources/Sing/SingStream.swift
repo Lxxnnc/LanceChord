@@ -75,6 +75,7 @@ public final class SingStream: @unchecked Sendable {
             sampleRate = usable
             delay = Int(usable * SingControl.delaySeconds)
             rateWord.store(Int64(bitPattern: usable.bitPattern))
+            control.tapRate.store(Int64(usable))
             layout.add(1)
         }
         reset()
@@ -98,6 +99,7 @@ public final class SingStream: @unchecked Sendable {
     public func process(
         left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int, sourceFramePosition: Int64?
     ) {
+        control.framesSeen.add(Int64(frames))
         guard sampleRate > 0 else { return }
         let mix = SingMix(level: control.level)
         let active = control.isEnabled && !mix.isTransparent
@@ -210,6 +212,7 @@ public final class SingStream: @unchecked Sendable {
                     failures = 0
                 } catch {
                     failures += 1
+                    control.setError("load: \(error)")
                     control.state = .failed
                     Thread.sleep(forTimeInterval: min(5, Double(failures)))
                     continue
@@ -281,6 +284,7 @@ public final class SingStream: @unchecked Sendable {
                 }
             } catch {
                 failures += 1
+                control.setError("separate: \(error)")
                 control.state = .failed
                 if failures > 3 { separator = nil }
                 Thread.sleep(forTimeInterval: 0.5)
@@ -328,6 +332,7 @@ public final class SingStream: @unchecked Sendable {
             first = false
             failures = 0
             control.lastWindowMilliseconds = Int((CFAbsoluteTimeGetCurrent() - began) * 1000)
+            control.windowsDone.add(1)
             control.state = .running
         }
     }

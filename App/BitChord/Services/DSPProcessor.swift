@@ -141,7 +141,11 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     func prepare(format: AudioTapFormat, maximumFrames: Int) {
         chain.configure(sampleRate: format.sampleRate, channelCount: format.channelCount)
         singUsable = format.isFloat && format.isNonInterleaved && format.bitsPerChannel == 32 && format.channelCount == 2
-        if singUsable { sing?.configure(sampleRate: format.sampleRate) }
+        if singUsable {
+            sing?.configure(sampleRate: format.sampleRate)
+        } else {
+            singControl?.setError("tap format not usable: \(format.sampleRate) Hz, \(format.channelCount) ch, float \(format.isFloat), planar \(format.isNonInterleaved), \(format.bitsPerChannel) bit")
+        }
     }
 
     func beginItem(_ item: PlayableItem, loudnessDb: Double?) {

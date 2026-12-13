@@ -56,6 +56,28 @@ public final class SingControl: @unchecked Sendable {
     private let stateWord = SingWord(Int64(SingState.idle.rawValue))
     private let millisecondsWord = SingWord(0)
     private let activeWord = SingWord(0)
+    let framesSeen = SingWord(0)
+    let windowsDone = SingWord(0)
+    let tapRate = SingWord(0)
+    private let errorLock = NSLock()
+    private var errorText = ""
+
+    /// The last thing that went wrong, for the screen that switches Sing on.
+    public var lastError: String {
+        errorLock.lock(); defer { errorLock.unlock() }
+        return errorText
+    }
+
+    func setError(_ text: String) {
+        errorLock.lock(); errorText = text; errorLock.unlock()
+    }
+
+    /// What the stream has seen, in a line: whether the tap feeds it, at what rate, and how many
+    /// windows the model has answered.
+    public var report: String {
+        "tap \(tapRate.load()) Hz · \(framesSeen.load() / 1_000)k frames · \(windowsDone.load()) windows"
+            + (lastError.isEmpty ? "" : " · \(lastError)")
+    }
     private let modelLocation: @Sendable () -> URL?
 
     /// `modelURL` is asked when Sing needs the model: nil while it isn't downloaded.
