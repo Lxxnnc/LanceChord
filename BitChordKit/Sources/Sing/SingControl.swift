@@ -68,7 +68,7 @@ public final class SingControl: @unchecked Sendable {
         return errorText
     }
 
-    func setError(_ text: String) {
+    public func setError(_ text: String) {
         errorLock.lock(); errorText = text; errorLock.unlock()
     }
 
