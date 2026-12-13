@@ -198,6 +198,7 @@ public final class SingStream: @unchecked Sendable {
                 Thread.sleep(forTimeInterval: 0.1)
                 continue
             }
+            if control.state != .running, control.state != .failed { control.state = .starting }
             let wanted = control.modelURL
             if separator != nil, wanted != loadedURL { separator = nil }
             if separator == nil {
@@ -207,7 +208,10 @@ public final class SingStream: @unchecked Sendable {
                     continue
                 }
                 do {
+                    control.setError("loading the model…")
+                    let loadStart = CFAbsoluteTimeGetCurrent()
                     separator = try SingSeparator(modelURL: url)
+                    control.setError(String(format: "model loaded in %.1f s", CFAbsoluteTimeGetCurrent() - loadStart))
                     loadedURL = url
                     failures = 0
                 } catch {
@@ -245,6 +249,7 @@ public final class SingStream: @unchecked Sendable {
             if control.state != .running { control.state = .starting }
             let available = Int(inPosition.load())
             guard available - nextStart >= needed else {
+                if control.windowsDone.load() == 0 { control.setError("collecting audio \(available - nextStart)/\(needed)") }
                 Thread.sleep(forTimeInterval: 0.02)
                 continue
             }
@@ -333,6 +338,7 @@ public final class SingStream: @unchecked Sendable {
             failures = 0
             control.lastWindowMilliseconds = Int((CFAbsoluteTimeGetCurrent() - began) * 1000)
             control.windowsDone.add(1)
+            control.setError("")
             control.state = .running
         }
     }
