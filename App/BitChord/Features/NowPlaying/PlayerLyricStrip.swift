@@ -42,7 +42,7 @@ struct PlayerLyricStrip: View {
         let lines = session.lines ?? []
         if !lines.isEmpty {
             if PlayerLyricLine.isSynced(lines) {
-                SyncedLyricStripLine(lines: lines, player: player, offsetMs: settings.lyricsOffsetMs, onOpen: onOpen)
+                SyncedLyricStripLine(lines: lines, player: player, offsetMs: settings.lyricsOffsetMs + SingRuntime.shared.lyricsShiftMs, onOpen: onOpen)
             } else {
                 // Plain lyrics have no current line to show: the strip becomes the way in.
                 LyricStripRow(instrumental: true, onOpen: onOpen) {

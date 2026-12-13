@@ -46,7 +46,7 @@ struct LyricsPanel: View {
         )
         .background {
             if let player {
-                LyricClockFeed(player: player, clock: clock, offsetMs: settings.lyricsOffsetMs, trackKey: trackKey)
+                LyricClockFeed(player: player, clock: clock, offsetMs: settings.lyricsOffsetMs + SingRuntime.shared.lyricsShiftMs, trackKey: trackKey)
             }
         }
         .onAppear {
@@ -140,7 +140,7 @@ struct LyricsPanel: View {
     /// Tapping a line lands on it with the listener's offset applied.
     private func seek(to lineTimeMs: Int) {
         guard let player else { return }
-        let target = LyricsOffset.seekTarget(lineTimeMs: lineTimeMs, offsetMs: settings.lyricsOffsetMs)
+        let target = LyricsOffset.seekTarget(lineTimeMs: lineTimeMs, offsetMs: settings.lyricsOffsetMs + SingRuntime.shared.lyricsShiftMs)
         Haptics.shared.play(.select)
         player.seek(to: Double(target) / 1_000)
         clock.report(positionMs: lineTimeMs, isPlaying: player.isPlaying)

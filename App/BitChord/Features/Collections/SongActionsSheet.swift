@@ -155,6 +155,9 @@ struct SongActionsSheet: View {
                            identifier: "songActions.lyricsOffset") {
                 model.router.present(.lyricsOffset)
             }
+            SheetActionRow(symbol: "mic", label: "Sing", accent: palette.accentColor, identifier: "songActions.sing") {
+                model.router.present(.sing)
+            }
         }
         if !isOffline, !song.videoId.isEmpty, let url = DetailText.shareURL(videoId: song.videoId) {
             ShareLink(item: url, subject: Text(song.title)) {

@@ -3,6 +3,7 @@ import AVFoundation
 import BitChordCore
 import os
 import Playback
+import Sing
 
 // Plugs the AudioDSP chain into the engine's processing tap (Playback report: "DSP"), one chain
 // per deck, and maps the listener's settings onto it.
@@ -116,9 +117,17 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     /// Settings as last applied, read on the main actor to answer ``altersSignal(for:loudnessDb:)``.
     private let state = OSAllocatedUnfairLock(initialState: (settings: AudioDSPSettings(), automix: false))
 
-    init(chain: DSPChain = DSPChain(), facts: StreamFactsBook) {
+    /// Sing's half of this deck: holds the song back and mixes its vocals and beat.
+    private let sing: SingStream?
+    private let singControl: SingControl?
+    /// Whether the tap's format can carry Sing (stereo, float, one buffer per channel).
+    private var singUsable = false
+
+    init(chain: DSPChain = DSPChain(), facts: StreamFactsBook, sing control: SingControl? = nil) {
         self.chain = chain
         self.facts = facts
+        singControl = control
+        sing = control.map { SingStream(control: $0) }
     }
 
     /// Any thread. Pushes the listener's settings onto the chain.
@@ -131,10 +140,13 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
 
     func prepare(format: AudioTapFormat, maximumFrames: Int) {
         chain.configure(sampleRate: format.sampleRate, channelCount: format.channelCount)
+        singUsable = format.isFloat && format.isNonInterleaved && format.bitsPerChannel == 32 && format.channelCount == 2
+        if singUsable { sing?.configure(sampleRate: format.sampleRate) }
     }
 
     func beginItem(_ item: PlayableItem, loudnessDb: Double?) {
         let figure = loudnessDb ?? facts.loudness(for: item)
+        sing?.reset()
         _ = began.withLockIfAvailable { $0 = (item.trackID, figure != nil) }
         chain.loudness.setTrackLoudness(figure)
     }
@@ -157,6 +169,11 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     }
 
     func process(_ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming) {
+        if singUsable, let sing, buffers.count >= 2,
+           let left = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+           let right = buffers[1].mData?.assumingMemoryBound(to: Float.self) {
+            sing.process(left: left, right: right, frames: frameCount, sourceFramePosition: timing.sourceFramePosition)
+        }
         chain.process(bufferList: buffers.unsafeMutablePointer, frameCount: frameCount, sourceFramePosition: timing.sourceFramePosition)
         if timing.isEndOfStream { chain.finish() }
     }
@@ -170,6 +187,7 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     }
 
     func reset() {
+        sing?.reset()
         chain.reset()
     }
 
@@ -178,6 +196,7 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     /// this is false plays with no tap, so the pipeline dialog can honestly say "unaltered".
     func altersSignal(for item: PlayableItem, loudnessDb: Double?) -> Bool {
         let (settings, automix) = state.withLock { $0 }
+        if let singControl, singControl.isEnabled { return true }
         return Self.alters(settings: settings, automix: automix, loudnessDb: loudnessDb ?? facts.loudness(for: item))
     }
 

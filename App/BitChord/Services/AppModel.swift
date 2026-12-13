@@ -282,7 +282,7 @@ final class AppModel {
         // Tests share no figures through the real defaults.
         let facts = StreamFactsBook(defaults: launch.integratesWithSystem ? .standard : nil)
         streamFacts = facts
-        let processors = PlaybackDeckID.allCases.map { _ in AudioDSPProcessor(facts: facts) }
+        let processors = PlaybackDeckID.allCases.map { _ in AudioDSPProcessor(facts: facts, sing: SingRuntime.shared.control) }
         dspProcessors = processors
         engine = AudioPlayerEngine(configuration: AudioPlayerEngine.Configuration(
             audioProcessorFactory: { deck in processors[deck == .a ? 0 : 1] },

@@ -142,6 +142,7 @@ enum AppSheet: Identifiable, Hashable {
     case lyricsSources
     case lyricsProvider
     case lyricsOffset
+    case sing
     case translationLanguage
     case profileSwitcher
     case googleSignIn
@@ -157,6 +158,7 @@ enum AppSheet: Identifiable, Hashable {
         case .lyricsSources: return "lyricsSources"
         case .lyricsProvider: return "lyricsProvider"
         case .lyricsOffset: return "lyricsOffset"
+        case .sing: return "sing"
         case .translationLanguage: return "translationLanguage"
         case .profileSwitcher: return "profileSwitcher"
         case .googleSignIn: return "googleSignIn"
