@@ -16,7 +16,7 @@ struct SingSlider: View {
 
     private let closed: CGFloat = 34
     private let opened: CGFloat = 40
-    private let tall: CGFloat = 140
+    private let tall: CGFloat = 170
     private let spring = Animation.spring(response: 0.4, dampingFraction: 0.78)
 
     var body: some View {
@@ -25,9 +25,10 @@ struct SingSlider: View {
         let height = open ? tall : closed
         ZStack(alignment: .bottom) {
             Capsule().fill(.white.opacity(open ? 0.16 : 0.18))
-            Capsule()
+            // A straight edge: the pill's own shape clips the ends.
+            Rectangle()
                 .fill(Color.white.opacity(0.94))
-                .frame(height: open ? max(closed, tall * sing.level) : closed)
+                .frame(height: open ? tall * sing.level : 0)
                 .opacity(open ? 1 : 0)
             microphone(ready: ready)
                 .frame(width: width, height: closed)
@@ -47,7 +48,7 @@ struct SingSlider: View {
     }
 
     private func microphone(ready: Bool) -> some View {
-        let covered = open && sing.level > 0.2
+        let covered = open && tall * sing.level > closed * 0.8
         return ZStack {
             Image(systemName: "mic.fill").font(.system(size: 14, weight: .medium))
             Image(systemName: "sparkle").font(.system(size: 6, weight: .bold)).offset(x: -8, y: -7)
