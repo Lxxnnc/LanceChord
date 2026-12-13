@@ -57,10 +57,10 @@ struct SingSheet: View {
     }
 
     @ViewBuilder private var status: some View {
-        if sing.enabled {
             // Read once a second: the audio side changes state on its own threads.
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 VStack(alignment: .leading, spacing: 4) {
+                    if !sing.enabled { Text("Sing is off. Turn the switch on.").foregroundStyle(.orange) }
                     switch sing.control.state {
                     case .needsModel: Text("The voice model is not on the phone.").foregroundStyle(.red)
                     case .starting: Text("Starting…").foregroundStyle(.secondary)
@@ -72,6 +72,5 @@ struct SingSheet: View {
                 }
                 .font(.footnote)
             }
-        }
     }
 }
