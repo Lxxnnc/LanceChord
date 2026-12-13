@@ -44,6 +44,11 @@ struct LyricsPanel: View {
             translation: translation,
             onSeek: seek
         )
+        .overlay(alignment: .bottomTrailing) {
+            SingSlider()
+                .padding(.trailing, 16)
+                .padding(.bottom, 12)
+        }
         .background {
             if let player {
                 LyricClockFeed(player: player, clock: clock, offsetMs: settings.lyricsOffsetMs + SingRuntime.shared.lyricsShiftMs, trackKey: trackKey)
