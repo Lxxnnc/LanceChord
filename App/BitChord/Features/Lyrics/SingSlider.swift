@@ -31,7 +31,7 @@ struct SingSlider: View {
     private let opened: CGFloat = 40
     private let tall: CGFloat = 170
     /// Within this much of the middle the slider holds the middle.
-    private let snapZone = 0.06
+    private let snapZone = 0.04
 
     var body: some View {
         let ready = sing.model == .ready
@@ -140,14 +140,15 @@ struct SingSlider: View {
 
     // MARK: - Dragging
 
+    /// The finger's height on the pill is the level: the fill's top edge follows it exactly.
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 3)
+        DragGesture(minimumDistance: 3, coordinateSpace: .local)
             .onChanged { value in
                 if dragStart == nil {
                     dragStart = sing.level
                     leftMiddle = abs(sing.level - 0.5) > snapZone
                 }
-                let raw = min(1, max(0, (dragStart ?? 0.5) - value.translation.height / (tall - closed)))
+                let raw = min(1, max(0, 1 - Double(value.location.y / tall)))
                 let near = abs(raw - 0.5) < snapZone
                 if !near { leftMiddle = true }
                 if near != snapped {
