@@ -83,7 +83,8 @@ public final class SingStream: @unchecked Sendable {
     /// The stream restarted (a seek, a new item): what was held back no longer belongs to it.
     public func reset() {
         position = 0
-        delayActive = control.state == .running
+        // A song always starts playing as it is; the held-back sound begins once the voice is ready.
+        delayActive = false
         activationPosition = 0
         control.isActive = delayActive
         lastSource = nil
