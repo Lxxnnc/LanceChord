@@ -4,7 +4,7 @@ import SwiftUI
 /// Sing: a karaoke slider over the playing song. All the way up is the vocals alone, all the way
 /// down the beat alone, the middle the song as it is. Needs a 31 MB voice model, downloaded here.
 struct SingSheet: View {
-    @State private var sing = SingRuntime.shared
+    @ObservedObject private var sing = SingRuntime.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {

@@ -13,7 +13,7 @@ struct SingSlider: View {
     /// The tap area of the disc this sits above, so the two line up on their centres.
     var discSize: CGFloat = 44
 
-    @State private var sing = SingRuntime.shared
+    @ObservedObject private var sing = SingRuntime.shared
     @Environment(AppRouter.self) private var router
 
     // Motion: where the pill was when it last changed course, where it is going, and when.

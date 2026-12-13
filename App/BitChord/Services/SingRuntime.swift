@@ -1,12 +1,11 @@
 import Foundation
-import Observation
+import Combine
 import Sing
 
 /// Sing's switch, slider and voice model for the whole app: one control both decks share, and the
 /// screens' view of it. The switch and slider are remembered between launches.
 @MainActor
-@Observable
-final class SingRuntime {
+final class SingRuntime: ObservableObject {
     static let shared = SingRuntime()
 
     enum Model: Equatable {
@@ -16,20 +15,20 @@ final class SingRuntime {
         case failed(String)
     }
 
-    @ObservationIgnored let control: SingControl
-    @ObservationIgnored private let directory: URL
-    @ObservationIgnored private let defaults = UserDefaults.standard
+    let control: SingControl
+    private let directory: URL
+    private let defaults = UserDefaults.standard
 
     /// Each model's state, by kind; `model` is the chosen one's.
-    private(set) var models: [SingModelFiles.Kind: Model] = [:]
+    @Published private(set) var models: [SingModelFiles.Kind: Model] = [:]
     var model: Model { models[kind] ?? .missing }
 
     /// Which model Sing runs: the light one is quicker, the full one cleaner.
-    var kind: SingModelFiles.Kind {
+    @Published var kind: SingModelFiles.Kind = .light {
         didSet { defaults.set(kind.rawValue, forKey: "singModel") }
     }
 
-    var enabled: Bool {
+    @Published var enabled: Bool = false {
         didSet {
             control.isEnabled = enabled
             defaults.set(enabled, forKey: "singEnabled")
@@ -37,7 +36,7 @@ final class SingRuntime {
     }
 
     /// 0 the beat only, 0.5 the song, 1 the vocals only.
-    var level: Double {
+    @Published var level: Double = 0.5 {
         didSet {
             control.level = level
             defaults.set(level, forKey: "singLevel")
