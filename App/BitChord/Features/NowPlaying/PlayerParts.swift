@@ -94,6 +94,7 @@ struct PlayerCredits: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
     @State private var titleOverflowing = false
+    @State private var titleWidth: CGFloat = .infinity
 
     var body: some View {
         HStack(spacing: 8) {
@@ -101,6 +102,16 @@ struct PlayerCredits: View {
                 HStack(spacing: 6) {
                     PlayerMarqueeText(text: song.title, font: compact ? .headline : .title3.weight(.bold), enabled: !compact,
                                 onOverflowChange: { titleOverflowing = $0 })
+                        // Only as wide as the words, so the badge sits at the end of the title;
+                        // a title too long for the row fills it and scrolls as before.
+                        .frame(maxWidth: titleOverflowing ? .infinity : titleWidth)
+                        .background(alignment: .leading) {
+                            Text(song.title)
+                                .font(compact ? .headline : .title3.weight(.bold))
+                                .fixedSize()
+                                .hidden()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { titleWidth = $0 }
+                        }
                         .accessibilityIdentifier("nowPlaying.title")
                     if song.isExplicit == true {
                         Image(systemName: AppSymbol.explicit)
