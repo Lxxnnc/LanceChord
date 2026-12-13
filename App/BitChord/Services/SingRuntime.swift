@@ -58,13 +58,13 @@ final class SingRuntime {
             let files = SingModelFiles(directory: directory, kind: kind)
             return files.isInstalled ? files.folder : nil
         })
-        for kind in SingModelFiles.Kind.allCases {
-            models[kind] = SingModelFiles(directory: directory, kind: kind).isInstalled ? .ready : .missing
-        }
         enabled = saved.bool(forKey: "singEnabled")
         level = saved.object(forKey: "singLevel") as? Double ?? 0.5
         control.isEnabled = enabled
         control.level = level
+        for kind in SingModelFiles.Kind.allCases {
+            models[kind] = SingModelFiles(directory: directory, kind: kind).isInstalled ? .ready : .missing
+        }
     }
 
     func megabytes(of kind: SingModelFiles.Kind) -> Int {
