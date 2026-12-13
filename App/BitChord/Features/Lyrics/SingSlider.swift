@@ -1,69 +1,83 @@
 import Sing
 import SwiftUI
 
-/// Sing on the lyrics page: a round microphone button that, tapped, grows upward into a vertical
-/// pill. Dragging the pill sets the mix (top vocals only, bottom beat only, the middle the song
-/// as it is); the microphone at the foot collapses it again. Held, the microphone opens Sing's
-/// sheet, where the voice model is downloaded and chosen.
+/// Sing on the lyrics page: a small round microphone, the size of the translate disc beneath it,
+/// that grows upward into a slim vertical pill when tapped. Dragging the pill sets the mix (top
+/// the vocals only, bottom the beat only, the middle the song as it is); the microphone at its
+/// foot folds it back. Held, the microphone opens Sing's sheet, where the voice model is chosen.
 struct SingSlider: View {
+    /// The tap area of the disc this sits above, so the two line up on their centres.
+    var discSize: CGFloat = 44
+
     @State private var sing = SingRuntime.shared
     @Environment(AppRouter.self) private var router
     @State private var open = false
     @State private var dragStart: Double?
 
-    private let width: CGFloat = 56
-    private let tall: CGFloat = 220
+    private let closed: CGFloat = 34
+    private let opened: CGFloat = 40
+    private let tall: CGFloat = 140
+    private let spring = Animation.spring(response: 0.4, dampingFraction: 0.78)
 
     var body: some View {
         let ready = sing.model == .ready
+        let width = open ? opened : closed
+        let height = open ? tall : closed
         ZStack(alignment: .bottom) {
-            // The track and, over it, the share set: it fills up from the foot.
-            RoundedRectangle(cornerRadius: width / 2, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(alignment: .bottom) {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.94))
-                        .frame(height: open ? tall * sing.level : 0)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: width / 2, style: .continuous))
+            Capsule().fill(.white.opacity(open ? 0.16 : 0.18))
+            Capsule()
+                .fill(Color.white.opacity(0.94))
+                .frame(height: open ? max(closed, tall * sing.level) : closed)
                 .opacity(open ? 1 : 0)
             microphone(ready: ready)
+                .frame(width: width, height: closed)
         }
-        .frame(width: width, height: open ? tall : width)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: width / 2, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: width / 2, style: .continuous))
-        .gesture(open ? drag : nil)
-        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: open)
-        .preferredColorScheme(.dark)
-        .accessibilityElement(children: .contain)
+        .frame(width: width, height: height)
+        .clipShape(Capsule())
+        .contentShape(Capsule())
+        .highPriorityGesture(open ? drag : nil)
+        .padding(.trailing, (discSize - width) / 2)
+        // The change is animated by the tap's own transaction and by this, in case the lyrics page
+        // has switched its own animations off.
+        .animation(spring, value: open)
+        .transaction { transaction in
+            if transaction.animation == nil, !transaction.disablesAnimations { transaction.animation = nil }
+        }
+        .environment(\.colorScheme, .dark)
     }
 
     private func microphone(ready: Bool) -> some View {
-        let filled = open && sing.level > (24 / tall)
+        let covered = open && sing.level > 0.2
         return ZStack {
-            Image(systemName: "mic.fill").font(.system(size: 20, weight: .medium))
-            Image(systemName: "sparkle").font(.system(size: 9, weight: .bold)).offset(x: -13, y: -11)
-            Image(systemName: "sparkle").font(.system(size: 8, weight: .bold)).offset(x: 12, y: 12)
+            Image(systemName: "mic.fill").font(.system(size: 14, weight: .medium))
+            Image(systemName: "sparkle").font(.system(size: 6, weight: .bold)).offset(x: -8, y: -7)
+            Image(systemName: "sparkle").font(.system(size: 5, weight: .bold)).offset(x: 7, y: 8)
         }
-        .foregroundStyle(filled ? Color.black.opacity(0.75) : Color.white.opacity(sing.enabled ? 1 : 0.7))
-        .frame(width: width, height: width)
+        .foregroundStyle(covered ? Color.black.opacity(0.75) : Color.white.opacity(sing.enabled ? 1 : 0.78))
+        .frame(width: closed, height: closed)
         .contentShape(Circle())
         .onTapGesture {
             guard ready else { return router.present(.sing) }
-            if !open { sing.enabled = true }
-            open.toggle()
+            withAnimation(spring) {
+                if !open { sing.enabled = true }
+                open.toggle()
+            }
         }
         .onLongPressGesture { router.present(.sing) }
         .accessibilityLabel("Sing")
     }
 
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 4)
+        DragGesture(minimumDistance: 3)
             .onChanged { value in
                 let start = dragStart ?? sing.level
                 dragStart = start
-                sing.level = min(1, max(0, start - value.translation.height / tall))
-                if !sing.enabled { sing.enabled = true }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    sing.level = min(1, max(0, start - value.translation.height / (tall - closed)))
+                    if !sing.enabled { sing.enabled = true }
+                }
             }
             .onEnded { _ in dragStart = nil }
     }
