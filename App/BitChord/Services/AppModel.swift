@@ -1,3 +1,4 @@
+import Sing
 import AudioCache
 import AudioDSP
 import Automix
