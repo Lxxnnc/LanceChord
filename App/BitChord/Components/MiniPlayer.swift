@@ -253,7 +253,7 @@ private struct MiniPlayerProgress: View {
 
     var body: some View {
         let duration = player.duration
-        let position = player.position
+        let position = player.heardPosition
         let fraction = duration > 0 ? min(max(position / duration, 0), 1) : 0
         GeometryReader { proxy in
             Capsule()

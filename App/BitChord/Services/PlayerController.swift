@@ -206,6 +206,8 @@ final class PlayerController {
     /// Seconds into the current track. Read it only where a scrubber is drawn: it changes four
     /// times a second.
     var position: TimeInterval { engine.position }
+    /// Where the song is in what you hear: Sing holds the sound back a moment, so the scrubber follows it.
+    var heardPosition: TimeInterval { max(engine.position - Double(SingRuntime.shared.lyricsShiftMs) / 1_000, 0) }
     /// The decoder's length once known, else the catalogue's; 0 when unknown.
     var duration: TimeInterval {
         if engine.duration > 0 { return engine.duration }
