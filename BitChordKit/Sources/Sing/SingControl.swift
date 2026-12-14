@@ -49,7 +49,7 @@ public enum SingState: Int, Sendable {
 public final class SingControl: @unchecked Sendable {
     /// How far the sound is held back while the model works: two seconds for a window of the song
     /// to be in, and a second for the model to answer. The lyrics are shifted by the same amount.
-    public static let delaySeconds = 3.0
+    public static let delaySeconds = 2.6
 
     private let enabledWord = SingWord(0)
     private let levelWord = SingWord(Int64(bitPattern: SingMix.balanced.bitPattern))

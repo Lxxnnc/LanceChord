@@ -9,7 +9,7 @@ struct SingSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Sing").font(.title2.bold())
-            Text("Slide up for the vocals only, down for the beat only. The sound runs about 3 seconds behind while the voice is separated, and the lyrics follow it.")
+            Text("Slide up for the vocals only, down for the beat only. The sound runs about 2.6 seconds behind while the voice is separated, and the lyrics follow it.")
                 .font(.subheadline).foregroundStyle(.secondary)
             Picker("Voice model", selection: $sing.kind) {
                 Text("Light · \(sing.megabytes(of: .light)) MB").tag(SingModelFiles.Kind.light)
