@@ -114,7 +114,19 @@ public final class SingControl: @unchecked Sendable {
     /// model loads.
     var isActive: Bool {
         get { activeWord.load() != 0 }
-        set { activeWord.store(newValue ? 1 : 0) }
+        set {
+            let changed = (activeWord.load() != 0) != newValue
+            activeWord.store(newValue ? 1 : 0)
+            if changed { activationLock.lock(); let tell = onActivationChange; activationLock.unlock(); tell?(newValue) }
+        }
+    }
+
+    private let activationLock = NSLock()
+    private var onActivationChange: (@Sendable (Bool) -> Void)?
+
+    /// Called, from any thread, when the sound starts or stops being held back.
+    public func setActivationHandler(_ handler: (@Sendable (Bool) -> Void)?) {
+        activationLock.lock(); onActivationChange = handler; activationLock.unlock()
     }
 
     var modelURL: URL? { modelLocation() }

@@ -149,6 +149,12 @@ public final class AudioPlayerEngine {
 
     /// Replaces the artist line on the lock screen, e.g. with the current synced lyric ("♪ …"), as
     /// the Android notification did. Nil shows the artist.
+    /// How far behind the playhead the sound you hear is (Sing holds it back); the lock screen's time follows it.
+    public var heardLag: @Sendable () -> TimeInterval = { 0 }
+
+    /// Publishes the lock screen again, for a change the engine can't see itself.
+    public func refreshNowPlaying() { publishNowPlaying() }
+
     public var nowPlayingSubtitle: String? {
         get { storedSubtitle }
         set {

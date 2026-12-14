@@ -312,6 +312,9 @@ final class AppModel {
         // cache fetches them once and keeps them.
         sources.segmented = SegmentedSources(session: BitChordHTTP.session) { SourceManifestFiles.standard.playlistText(for: $0) }
         sources.isUnmetered = { [network] in network.status.isOnline && network.status.isMetered != true }
+        let singControl = SingRuntime.shared.control
+        engine.heardLag = { singControl.isDelaying ? SingControl.delaySeconds : 0 }
+        SingRuntime.shared.onHeardChange = { [weak engine] in engine?.refreshNowPlaying() }
         player = PlayerController(engine: engine, queue: queue, settings: settings, sources: sources, likeState: likeState, processors: processors)
         sources.isPlaying = { [weak player = self.player] videoId in player?.currentSong?.videoId == videoId }
         // A couple of seconds of sound: the track playing has its start before anything ahead is looked up.

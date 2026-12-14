@@ -26,6 +26,7 @@ struct SingSlider: View {
     @State private var dragStart: Double?
     @State private var snapped = false
     @State private var leftMiddle = false
+    @State private var glowing = false
 
     private let closed: CGFloat = 34
     private let opened: CGFloat = 40
@@ -85,7 +86,12 @@ struct SingSlider: View {
             Image(systemName: "sparkle").font(.system(size: 5, weight: .bold)).offset(x: 7, y: 8)
                 .opacity(1 - 0.5 * p)
         }
-        .scaleEffect(pop)
+        .scaleEffect(pop * (glowing ? 1.18 : 1))
+        .shadow(color: .white.opacity(glowing ? 0.9 : 0), radius: glowing ? 9 : 0)
+        .onChange(of: sing.readyPulse) { _, _ in
+            glowing = true
+            Task { try? await Task.sleep(for: .milliseconds(900)); glowing = false }
+        }
         .foregroundStyle(covered ? Color.black.opacity(0.75) : Color.white.opacity(sing.enabled ? 1 : 0.78))
         .frame(width: closed, height: closed)
         .contentShape(Circle())

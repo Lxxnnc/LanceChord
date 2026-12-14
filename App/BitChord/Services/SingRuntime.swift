@@ -32,6 +32,7 @@ final class SingRuntime: ObservableObject {
         didSet {
             control.isEnabled = enabled
             defaults.set(enabled, forKey: "singEnabled")
+            onHeardChange?()
         }
     }
 
@@ -42,6 +43,11 @@ final class SingRuntime: ObservableObject {
             defaults.set(level, forKey: "singLevel")
         }
     }
+
+    /// Ticks each time Sing's separated sound takes over, for the microphone's glow.
+    @Published private(set) var readyPulse = 0
+    /// Set by the app: republish the lock screen when the sound's delay changes.
+    var onHeardChange: (() -> Void)?
 
     private init() {
         let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
@@ -63,6 +69,16 @@ final class SingRuntime: ObservableObject {
         control.level = level
         for kind in SingModelFiles.Kind.allCases {
             models[kind] = SingModelFiles(directory: directory, kind: kind).isInstalled ? .ready : .missing
+        }
+        control.setActivationHandler { [weak self] on in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if on {
+                    self.readyPulse += 1
+                    Haptics.shared.play(.toggleOn)
+                }
+                self.onHeardChange?()
+            }
         }
     }
 

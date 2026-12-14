@@ -19,7 +19,7 @@ extension AudioPlayerEngine {
         let art = artwork.loadedURL == item.artworkURL ? artwork.artwork : nil
         let info = NowPlayingInfoBuilder.info(.init(
             item: item,
-            position: position,
+            position: max(position - heardLag(), 0),
             duration: duration,
             isPlaying: isPlaying,
             rate: rate,
